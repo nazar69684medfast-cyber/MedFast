@@ -1,0 +1,30 @@
+package com.diploma.medfast.appointment.mapper;
+
+import com.diploma.medfast.appointment.dto.AppointmentCreateDto;
+import com.diploma.medfast.appointment.dto.AppointmentUpdateDto;
+import com.diploma.medfast.appointment.model.Appointment;
+import com.diploma.medfast.appointment.referral.model.Referral;
+import com.diploma.medfast.patient.model.Patient;
+import org.mapstruct.Mapper;
+import org.mapstruct.Mapping;
+import org.mapstruct.MappingTarget;
+
+@Mapper(componentModel = "spring")
+public interface AppointmentMapper {
+
+	@Mapping(target = "id", ignore = true)
+	@Mapping(target = "date", source = "dto.date")
+	@Mapping(target = "time", source = "dto.time")
+	@Mapping(target = "patient", source = "patient")
+	@Mapping(target = "referral", source = "referral")
+	@Mapping(target = "status", ignore = true)
+	@Mapping(target = "type", ignore = true)
+	@Mapping(target = "createdAt", ignore = true)
+	@Mapping(target = "updatedAt", ignore = true)
+	@Mapping(target = "notifications", ignore = true)
+	Appointment toAppointment(AppointmentCreateDto dto, Patient patient, Referral referral);
+
+	@Mapping(target = "id", ignore = true)
+	void updateFromDto(AppointmentUpdateDto dto, @MappingTarget Appointment appointment);
+
+}

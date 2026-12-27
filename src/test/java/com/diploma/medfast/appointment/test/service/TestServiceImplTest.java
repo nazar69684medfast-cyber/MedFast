@@ -1,0 +1,136 @@
+package com.diploma.medfast.appointment.test.service;
+
+import com.diploma.medfast.appointment.dto.LabResultDTO;
+import com.diploma.medfast.appointment.dto.PatientLabHistoryDTO;
+import com.diploma.medfast.appointment.dto.TestCreateWithLabsDto;
+import com.diploma.medfast.appointment.mapper.TestMapper;
+import com.diploma.medfast.appointment.model.AppointmentStatus;
+import com.diploma.medfast.appointment.model.AppointmentType;
+import com.diploma.medfast.appointment.model.Test;
+import com.diploma.medfast.appointment.repository.TestRepository;
+import com.diploma.medfast.appointment.service.TestServiceImpl;
+import com.diploma.medfast.appointment.service.cache.TestCacheService;
+import com.diploma.medfast.clinic.model.Clinic;
+import com.diploma.medfast.clinic.service.ClinicService;
+import com.diploma.medfast.labresult.model.LabResultStatus;
+import com.diploma.medfast.labresult.service.LabResultService;
+import com.diploma.medfast.labtest.model.LabTest;
+import com.diploma.medfast.labtest.service.LabTestService;
+import com.diploma.medfast.patient.model.Patient;
+import com.diploma.medfast.patient.service.PatientService;
+import com.diploma.medfast.wrapper.CachedPage;
+import org.junit.jupiter.api.DisplayName;
+import org.junit.jupiter.api.extension.ExtendWith;
+import org.mockito.InjectMocks;
+import org.mockito.Mock;
+import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.data.domain.Page;
+import org.springframework.data.domain.PageRequest;
+import org.springframework.data.domain.Pageable;
+
+import java.time.LocalDate;
+import java.time.LocalDateTime;
+import java.time.LocalTime;
+import java.util.List;
+import java.util.Set;
+
+import static org.assertj.core.api.Assertions.assertThat;
+import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.verify;
+import static org.mockito.Mockito.when;
+
+@ExtendWith(MockitoExtension.class)
+class TestServiceImplTest {
+
+	@Mock
+	private TestRepository testRepository;
+
+	@Mock
+	private PatientService patientService;
+
+	@Mock
+	private LabTestService labTestService;
+
+	@Mock
+	private LabResultService labResultService;
+
+	@Mock
+	private ClinicService clinicService;
+
+	@Mock
+	private TestMapper testMapper;
+
+	@Mock
+	private TestCacheService testCacheService;
+
+	@InjectMocks
+	private TestServiceImpl testService;
+
+	@org.junit.jupiter.api.Test
+	@DisplayName("Should return patient lab history page")
+	void shouldReturnPatientLabHistory() {
+		Long userId = 1L;
+		Pageable pageable = PageRequest.of(0, 10);
+
+		LabResultDTO labDto = new LabResultDTO(100L, "Blood Test", LabResultStatus.READY, "url", LocalDateTime.now());
+
+		PatientLabHistoryDTO dto = new PatientLabHistoryDTO(10L, LocalDate.now(), AppointmentStatus.COMPLETED.name(),
+				List.of(labDto));
+
+		CachedPage<PatientLabHistoryDTO> cachedPage = new CachedPage<>(List.of(dto), 0, 10, 1);
+
+		when(testCacheService.getPatientLabHistory(userId, 0, 10)).thenReturn(cachedPage);
+
+		Page<PatientLabHistoryDTO> result = testService.getPatientLabHistory(userId, pageable);
+
+		assertThat(result).isNotNull();
+		assertThat(result.getContent()).hasSize(1);
+		assertThat(result.getTotalElements()).isEqualTo(1);
+
+		PatientLabHistoryDTO resultDto = result.getContent().get(0);
+
+		assertThat(resultDto.appointmentId()).isEqualTo(10L);
+		assertThat(resultDto.tests()).hasSize(1);
+		assertThat(resultDto.tests().get(0).testName()).isEqualTo("Blood Test");
+
+		verify(testCacheService).getPatientLabHistory(userId, 0, 10);
+	}
+
+	@org.junit.jupiter.api.Test
+	@DisplayName("Should create appointment with labs correctly")
+	void shouldCreateAppointmentWithLabs() {
+		TestCreateWithLabsDto dto = new TestCreateWithLabsDto(100L, 5L, LocalDate.now().plusDays(1), LocalTime.of(9, 0),
+				List.of(1L, 2L));
+
+		Patient patient = new Patient();
+		patient.setId(100L);
+
+		Clinic clinic = new Clinic();
+		clinic.setId(5L);
+
+		LabTest labTest1 = new LabTest();
+		LabTest labTest2 = new LabTest();
+		List<LabTest> labTests = List.of(labTest1, labTest2);
+
+		Test testAppointment = new Test();
+
+		when(patientService.getById(dto.patientId())).thenReturn(patient);
+		when(clinicService.findById(dto.clinicId())).thenReturn(clinic);
+		when(labTestService.findAllById(any(Set.class))).thenReturn(labTests);
+		when(testMapper.toLabAppointment(dto, patient, clinic)).thenReturn(testAppointment);
+
+		testService.createWithLabs(dto);
+
+		assertThat(testAppointment.getType()).isEqualTo(AppointmentType.TEST);
+		assertThat(testAppointment.getStatus()).isEqualTo(AppointmentStatus.SCHEDULED_CONFIRMED);
+
+		verify(patientService).getById(dto.patientId());
+		verify(clinicService).findById(dto.clinicId());
+		verify(labTestService).findAllById(any(Set.class));
+		verify(testMapper).toLabAppointment(dto, patient, clinic);
+
+		verify(testRepository).save(testAppointment);
+		verify(labResultService).createForAppointment(testAppointment, labTests);
+	}
+
+}
